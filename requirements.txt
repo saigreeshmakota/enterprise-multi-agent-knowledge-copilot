@@ -1,0 +1,12 @@
+
+langgraph
+langchain
+langchain-google-genai
+google-genai
+python-dotenv
+pydantic
+pydantic-settings
+fastapi
+uvicorn[standard]
+pytest
+httpx
