@@ -10,3 +10,5 @@ fastapi
 uvicorn[standard]
 pytest
 httpx
+langchain-groq
+langchain-ollama

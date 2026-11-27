@@ -2,25 +2,15 @@
 import os
 import operator 
 from typing import TypedDict , Annotated
+from urllib import response
 from langgraph.checkpoint.memory import InMemorySaver
 from dotenv import load_dotenv
-from langchain_google_genai import ChatGoogleGenerativeAI
+from backend.model_fallback import get_model_response
 from langgraph.graph import StateGraph, START, END
 
 
-# 1. Load environment variables
+# Load environment variables
 load_dotenv()
-
-if not os.getenv("GOOGLE_API_KEY"):
-    raise ValueError("GOOGLE_API_KEY not found in .env")
-
-
-# 2. Initialize Gemini
-llm = ChatGoogleGenerativeAI(
-    model="gemini-3.5-flash-lite",
-    max_retries=2,
-    timeout=60
-)
 
 
 # 3. Define shared LangGraph state
@@ -45,6 +35,8 @@ def extract_text(content):
     return str(content)
 
 
+
+
 # 5. Supervisor Agent
 def supervisor_agent(state: SupportState):
 
@@ -53,41 +45,64 @@ def supervisor_agent(state: SupportState):
     history = "\n".join(state.get("chat_history", []))
 
     prompt = f"""
-    You are the Supervisor Agent of an enterprise
-    customer support system.
+    You are an intelligent Supervisor Agent
+    in an enterprise multi-agent support system.
 
-    Previous conversation:
+    Your task is to classify the CURRENT employee request
+    into exactly ONE category.
+
+    CATEGORIES:
+
+    IT:
+    Laptop, desktop, hardware, software, network,
+    Wi-Fi, VPN, technical problems and login issues.
+
+    HR:
+    Leave applications, attendance, onboarding,
+    employee records, benefits and HR requests.
+
+    FINANCE:
+    Salary, payroll, payslips, tax deductions,
+    reimbursements and financial queries.
+
+    SECURITY:
+    Phishing emails, suspicious links, malware,
+    unauthorized access, password theft and security incidents.
+
+    GENERAL:
+    General company information, workplace guidelines,
+    work-from-home policies, greetings, introductions,
+    and questions that do not belong to other categories.
+
+    CLASSIFICATION RULES:
+
+    1. Always prioritize the CURRENT employee request.
+    2. Do not classify a request based only on previous topics.
+    3. Use conversation history only when the current request
+       refers to earlier information.
+    4. Personal introductions without a specific HR request
+       belong to GENERAL.
+    5. Questions asking for previously shared personal details
+       belong to GENERAL.
+    6. Work-from-home policy questions belong to GENERAL.
+    7. Leave and attendance requests belong to HR.
+    8. Return exactly one category name.
+    9. Never provide explanations or additional text.
+
+    PREVIOUS CONVERSATION:
     {history}
 
-    Analyze the employee request and classify it
-    into exactly ONE of these categories:
-
-    IT - Laptop, computer, software, network,
-         technical issues and login problems.
-
-    HR - Leave, attendance, employee policies
-         and onboarding.
-
-    FINANCE - Payroll errors, salary payments,
-              reimbursements and financial queries.
-
-    SECURITY - Phishing, suspicious emails,
-               unauthorized access and security incidents.
-
-    GENERAL - Requests that do not fit the above categories.
-
-    Return ONLY the category name.
-    Use previous conversation context when needed.
-
-    Employee request:
+    CURRENT EMPLOYEE REQUEST:
     {employee_request}
+
+    Return only:
+    IT, HR, FINANCE, SECURITY, or GENERAL.
     """
 
-    response = llm.invoke(prompt)
+    response = get_model_response(prompt)
 
-    category = extract_text(response.content).strip().upper()
+    category = response.strip().upper()
 
-    # Validate the category
     valid_categories = {
         "IT", "HR", "FINANCE", "SECURITY", "GENERAL"
     }
@@ -132,9 +147,7 @@ def generate_specialist_response(state: SupportState,role :str ,instructions :st
     5. Ask questions if more information is required.
     """
 
-    response = llm.invoke(prompt)
-
-    answer = extract_text(response.content).strip()
+    answer = get_model_response(prompt)
 
 
     return {
@@ -265,22 +278,31 @@ support_graph = graph_builder.compile(
 
 
 # 10. Execute Workflow
+
+# 10. Execute Workflow
 if __name__ == "__main__":
+
+    print("\nEnterprise Multi-Agent Support System")
+
+    employee_id = input("\nEnter your Employee ID: ").strip()
+
+    if not employee_id:
+        raise ValueError("Employee ID cannot be empty.")
 
     config = {
         "configurable": {
-            "thread_id": "employee_101"
+            "thread_id": employee_id
         }
     }
 
-    print("\nEnterprise Multi-Agent Support System")
+    print(f"\nWelcome, {employee_id}!")
     print("Type 'exit' to stop the conversation.")
 
     while True:
 
         employee_request = input("\nEmployee: ")
 
-        if employee_request.lower() == "exit":
+        if employee_request.lower().strip() == "exit":
             print("Conversation ended.")
             break
 
