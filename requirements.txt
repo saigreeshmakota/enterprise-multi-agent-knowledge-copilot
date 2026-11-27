@@ -12,3 +12,5 @@ pytest
 httpx
 langchain-groq
 langchain-ollama
+langgraph-checkpoint-postgres
+psycopg[binary,pool]

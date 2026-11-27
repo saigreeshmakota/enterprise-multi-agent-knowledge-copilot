@@ -3,7 +3,8 @@ import os
 import operator 
 from typing import TypedDict , Annotated
 from urllib import response
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg_pool import ConnectionPool
 from dotenv import load_dotenv
 from backend.model_fallback import get_model_response
 from langgraph.graph import StateGraph, START, END
@@ -209,8 +210,6 @@ def security_support_agent(state: SupportState):
 # General Specialist
 def general_support_agent(state: SupportState):
 
-    print("\nGeneral Support Agent activated")
-
     return generate_specialist_response(
         state,
         "General Support Agent",
@@ -270,11 +269,30 @@ graph_builder.add_edge("general_support", END)
 
 
 # 9. Compile Graph
-memory = InMemorySaver()
+DATABASE_URL = os.getenv("DATABASE_URL")
 
-support_graph = graph_builder.compile(
-    checkpointer=memory
+if not DATABASE_URL:
+    raise ValueError("DATABASE_URL is not configured in .env")
+
+connection_pool = ConnectionPool(
+    conninfo=DATABASE_URL,
+    min_size=1,
+    max_size=5,
+    kwargs={
+        "autocommit": True,
+        "prepare_threshold": 0
+    },
+    open=True
 )
+
+memory = PostgresSaver(connection_pool)
+memory.setup()
+
+support_graph = graph_builder.compile(checkpointer=memory)
+
+import atexit
+
+atexit.register(connection_pool.close)
 
 
 # 10. Execute Workflow

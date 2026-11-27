@@ -1,4 +1,5 @@
 
+import uuid
 import pytest
 import backend.first_agent as first_agent
 
@@ -63,7 +64,7 @@ def test_complete_workflow(
         },
         config={
             "configurable": {
-                "thread_id": f"test_{category.lower()}"
+                "thread_id": f"test_{category.lower()}_{uuid.uuid4()}"
             }
         }
     )
