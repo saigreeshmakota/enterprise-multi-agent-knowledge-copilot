@@ -14,3 +14,7 @@ langchain-groq
 langchain-ollama
 langgraph-checkpoint-postgres
 psycopg[binary,pool]
+pymupdf
+langchain-text-splitters
+sentence-transformers
+chromadb

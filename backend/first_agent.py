@@ -7,6 +7,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg_pool import ConnectionPool
 from dotenv import load_dotenv
 from backend.model_fallback import get_model_response
+from rag.retriever import DocumentRetriever
 from langgraph.graph import StateGraph, START, END
 
 
@@ -119,8 +120,7 @@ def supervisor_agent(state: SupportState):
 
 
 # 6. Reusable Gemini Specialist Response Function
-
-def generate_specialist_response(state: SupportState,role :str ,instructions :str):
+def generate_specialist_response(state: SupportState, role: str, instructions: str):
 
     print(f"\n{role} activated")
 
@@ -128,17 +128,38 @@ def generate_specialist_response(state: SupportState,role :str ,instructions :st
 
     history = "\n".join(state.get("chat_history", []))
 
+    context = ""
+
+    if role == "HR Support Agent":
+        retriever = DocumentRetriever()
+
+        retrieved_documents = retriever.retrieve(
+            employee_request,
+            top_k=2
+        )
+
+        context = "\n\n".join(
+            f"Document Content:\n{document['content']}\n"
+            f"Source: {document['source']}, "
+            f"Page: {document['page']}"
+            for document in retrieved_documents
+        )
+
     prompt = f"""
+
     You are the {role} in an enterprise customer support system.
 
     Your responsibilities:
     {instructions}
 
     Previous conversation:
-    {history}
+{history}
 
-    Latest employee request:
-    {employee_request}
+Relevant company documents:
+{context if context else "No relevant company documents were found."}
+
+Latest employee request:
+{employee_request}
 
     Instructions:
     1. Understand the employee's problem.
@@ -146,6 +167,12 @@ def generate_specialist_response(state: SupportState,role :str ,instructions :st
     3. Avoid repeating troubleshooting steps already completed.
     4. Provide practical and professional guidance.
     5. Ask questions if more information is required.
+    6. For HR policy questions, answer using the relevant company documents provided.
+7. Do not invent company policies or benefits that are not supported by the documents.
+8. If the documents do not contain the answer, clearly say that the information is not available in the provided company documents.
+9. For HR policy answers, mention the source filename provided with the relevant document.
+10. Never invent a source filename or page number.
+11. If no relevant documents are found, do not provide a document citation.
     """
 
     answer = get_model_response(prompt)
