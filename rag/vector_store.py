@@ -68,3 +68,26 @@ class VectorStore:
         )
 
         return results
+    def delete_by_source(self, source: str):
+        self.collection.delete(
+         where={"source": source}
+     )
+
+    def search(self, query_embedding, n_results: int = 3):
+
+        if self.collection.count() == 0:
+            return []
+
+        results = self.collection.query(
+            query_embeddings=[query_embedding.tolist()],
+            n_results=min(n_results, self.collection.count()),
+            include=["documents", "metadatas", "distances"]
+        )
+
+        return results
+
+    def delete_by_source(self, source: str):
+
+        self.collection.delete(
+            where={"source": source}
+        )

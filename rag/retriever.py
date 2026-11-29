@@ -5,11 +5,13 @@ from rag.vector_store import VectorStore
 
 class DocumentRetriever:
 
-    def __init__(self):
+    def __init__(self, similarity_threshold: float = 0.55):
         self.embedding_generator = EmbeddingGenerator()
         self.vector_store = VectorStore()
+        self.similarity_threshold = similarity_threshold
 
-    def retrieve(self, question: str, top_k: int = 3):
+    def retrieve(self, question: str, top_k: int = 3) -> list[dict]:
+        """Retrieve relevant document chunks for a question."""
 
         if not question or not question.strip():
             raise ValueError("Question cannot be empty.")
@@ -23,23 +25,25 @@ class DocumentRetriever:
             n_results=top_k
         )
 
-        retrieved_documents = []
-        similarity_threshold = 0.5
+        if not results or not results.get("documents"):
+            return []
 
-        if results:
-            for i, document in enumerate(results["documents"][0]):
+        documents = results["documents"][0]
+        metadatas = results["metadatas"][0]
+        distances = results["distances"][0]
 
-                distance = results["distances"][0][i]
+        relevant_results = []
 
-                if distance > similarity_threshold:
-                    continue
-
-                retrieved_documents.append({
+        for document, metadata, distance in zip(
+            documents, metadatas, distances
+        ):
+            if distance <= self.similarity_threshold:
+                relevant_results.append({
                     "content": document,
-                    "metadata": results["metadatas"][0][i],
-                    "source": results["metadatas"][0][i]["source"],
-                    "page": results["metadatas"][0][i]["page"],
+                    "metadata": metadata,
+                    "source": metadata.get("source", "unknown"),
+                    "page": metadata.get("page"),
                     "distance": distance
                 })
 
-        return retrieved_documents
+        return relevant_results

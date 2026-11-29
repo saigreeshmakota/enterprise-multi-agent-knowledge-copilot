@@ -18,3 +18,5 @@ pymupdf
 langchain-text-splitters
 sentence-transformers
 chromadb
+PyJWT
+pwdlib[argon2]

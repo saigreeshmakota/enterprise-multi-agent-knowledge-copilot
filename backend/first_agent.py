@@ -61,7 +61,9 @@ def supervisor_agent(state: SupportState):
 
     HR:
     Leave applications, attendance, onboarding,
-    employee records, benefits and HR requests.
+    employee records, benefits and HR requests
+    remote work, work-from-home policies,
+    working hours and HR requests.
 
     FINANCE:
     Salary, payroll, payslips, tax deductions,
@@ -72,9 +74,9 @@ def supervisor_agent(state: SupportState):
     unauthorized access, password theft and security incidents.
 
     GENERAL:
-    General company information, workplace guidelines,
-    work-from-home policies, greetings, introductions,
-    and questions that do not belong to other categories.
+     General company information, greetings,
+    introductions and questions that do not belong
+    to IT, HR, FINANCE or SECURITY.
 
     CLASSIFICATION RULES:
 
@@ -86,7 +88,8 @@ def supervisor_agent(state: SupportState):
        belong to GENERAL.
     5. Questions asking for previously shared personal details
        belong to GENERAL.
-    6. Work-from-home policy questions belong to GENERAL.
+    6. Remote work, work-from-home, workplace policy
+    and employee policy questions belong to HR.
     7. Leave and attendance requests belong to HR.
     8. Return exactly one category name.
     9. Never provide explanations or additional text.
@@ -120,17 +123,21 @@ def supervisor_agent(state: SupportState):
 
 
 # 6. Reusable Gemini Specialist Response Function
+
+
 def generate_specialist_response(state: SupportState, role: str, instructions: str):
 
     print(f"\n{role} activated")
 
     employee_request = state["employee_requests"]
-
     history = "\n".join(state.get("chat_history", []))
 
     context = ""
+    retrieved_documents = []
 
-    if role == "HR Support Agent":
+    # Retrieve company documents for HR and IT requests
+    if role in ["HR Support Agent", "IT Support Agent"]:
+
         retriever = DocumentRetriever()
 
         retrieved_documents = retriever.retrieve(
@@ -145,14 +152,29 @@ def generate_specialist_response(state: SupportState, role: str, instructions: s
             for document in retrieved_documents
         )
 
+    # Generate citations directly from retrieved metadata
+    citations = []
+
+    for document in retrieved_documents:
+
+        source = document.get("source", "unknown")
+        page = document.get("page")
+
+        if page is not None:
+            citation = f"{source}, Page {page}"
+        else:
+            citation = source
+
+        if citation not in citations:
+            citations.append(citation)
+
     prompt = f"""
+You are the {role} in an enterprise customer support system.
 
-    You are the {role} in an enterprise customer support system.
+Your responsibilities:
+{instructions}
 
-    Your responsibilities:
-    {instructions}
-
-    Previous conversation:
+Previous conversation:
 {history}
 
 Relevant company documents:
@@ -161,30 +183,43 @@ Relevant company documents:
 Latest employee request:
 {employee_request}
 
-    Instructions:
-    1. Understand the employee's problem.
-    2. Remember previous interactions.
-    3. Avoid repeating troubleshooting steps already completed.
-    4. Provide practical and professional guidance.
-    5. Ask questions if more information is required.
-    6. For HR policy questions, answer using the relevant company documents provided.
-7. Do not invent company policies or benefits that are not supported by the documents.
-8. If the documents do not contain the answer, clearly say that the information is not available in the provided company documents.
-9. For HR policy answers, mention the source filename provided with the relevant document.
-10. Never invent a source filename or page number.
-11. If no relevant documents are found, do not provide a document citation.
-    """
+Instructions:
+1. Understand the employee's problem.
+2. Remember previous interactions.
+3. Avoid repeating troubleshooting steps already completed.
+4. Provide practical and professional guidance.
+5. Ask questions if more information is required.
+6. For HR and IT policy questions, use the relevant company documents provided.
+7. Do not invent company policies or benefits.
+8. If the documents do not contain the requested policy information,
+   clearly say it is unavailable in the provided company documents.
+9. Do not create, guess, or invent document citations.
+10. Only use the retrieved document content as evidence for company policies.
+11. If no relevant documents are found, do not claim that a policy
+    or company-specific fact has been verified.
+12. You may still provide general troubleshooting guidance where appropriate,
+    but distinguish it from official company policy.
+
+Do not generate a Sources section. The application will attach citations.
+"""
 
     answer = get_model_response(prompt)
 
+    # Attach verified citations from retrieved document metadata
+    if citations:
+        answer = (
+            f"{answer.rstrip()}\n\n"
+            f"Sources: {'; '.join(citations)}"
+        )
 
     return {
-    "agent_response": answer,
-    "chat_history": [
-        f"Employee: {employee_request}",
-        f"{role}: {answer}"
-    ]
-}   
+        "agent_response": answer,
+        "chat_history": [
+            f"Employee: {employee_request}",
+            f"{role}: {answer}"
+        ]
+    }
+
 
 # IT Specialist
 def it_support_agent(state: SupportState):
